@@ -14,6 +14,9 @@ import {
   Image,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+const deleteIcon = require('./delete.png');
+const editIcon = require('./edit.png');
+
 
 const COUNT_KEY = "@tasbeeh_count_v3";
 const DHIKR_KEY = "@saved_dhikrs_v3";
@@ -80,6 +83,35 @@ export default function App() {
       },
     ]);
   };
+const handleDeleteDhikr = (index) => {
+  Alert.alert(
+    "Delete Dhikr",
+    "Are you sure you want to delete this dhikr?",
+    [
+      { text: "Cancel", style: "cancel" },
+      { 
+        text: "Delete", 
+        style: "destructive",
+        onPress: async () => {
+          const updatedList = savedDhikrs.filter((_, i) => i !== index);
+          setSavedDhikrs(updatedList);
+          await AsyncStorage.setItem(DHIKR_KEY, JSON.stringify(updatedList));
+        }
+      }
+    ]
+  );
+};
+
+
+const handleEditDhikr = (index) => {
+  const dhikrToEdit = savedDhikrs[index];
+  setDhikrTitle(dhikrToEdit.title);
+  setCount(dhikrToEdit.count);
+  setShowSaveModal(true);
+
+  const updatedList = savedDhikrs.filter((_, i) => i !== index);
+  setSavedDhikrs(updatedList);
+};
 
   const handleSave = async () => {
     if (!dhikrTitle.trim()) {
@@ -186,7 +218,7 @@ export default function App() {
 
 
       <View style={styles.versionContainer}>
-        <Text style={styles.versionText}>Tasbeeh Counter v2.0.0</Text>
+        <Text style={styles.versionText}>Tasbeeh Counter v3.0.0</Text>
       </View>
 
       <Modal visible={showSaveModal} animationType="slide" transparent>
@@ -244,17 +276,27 @@ export default function App() {
                 <Text style={styles.emptyStateText}>No saved dhikrs yet</Text>
               </View>
             ) : (
-              savedDhikrs.map((d, i) => (
-                <View key={i} style={styles.dhikrItem}>
-                  <View style={styles.dhikrCircle}>
-                    <Text style={styles.dhikrCount}>{d.count}</Text>
-                  </View>
-                  <View style={styles.dhikrInfo}>
-                    <Text style={styles.dhikrTitle}>{d.title}</Text>
-                    <Text style={styles.dhikrDate}>{d.date}</Text>
-                  </View>
-                </View>
-              ))
+          savedDhikrs.map((d, i) => (
+  <View key={i} style={styles.dhikrItem}>
+    <View style={styles.dhikrCircle}>
+      <Text style={styles.dhikrCount}>{d.count}</Text>
+    </View>
+    <View style={styles.dhikrInfo}>
+      <Text style={styles.dhikrTitle}>{d.title}</Text>
+      <Text style={styles.dhikrDate}>{d.date}</Text>
+    </View>
+    <View style={styles.dhikrActions}>
+  <TouchableOpacity onPress={() => handleEditDhikr(i)}>
+    <Image source={editIcon} style={styles.actionIcon} />
+  </TouchableOpacity>
+  <TouchableOpacity onPress={() => handleDeleteDhikr(i)}>
+    <Image source={deleteIcon} style={styles.actionIcon} />
+  </TouchableOpacity>
+</View>
+
+  </View>
+))
+
             )}
           </ScrollView>
         </SafeAreaView>
@@ -282,6 +324,14 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 15,
   },
+actionIcon: {
+  width: 24,
+  height: 24,
+  resizeMode: "contain",
+  marginHorizontal: 5,
+}
+
+,
   deviceBody: {
     width: DEVICE_WIDTH,
     height: DEVICE_HEIGHT,
@@ -655,4 +705,15 @@ const styles = StyleSheet.create({
     color: "#ccc",
     fontSize: 16,
   },
+  closeListBtn: {
+  backgroundColor: "#ff6b6b",
+  paddingHorizontal: 15,
+  paddingVertical: 8,
+  borderRadius: 12,
+},
+closeListText: {
+  color: "#fff",
+  fontWeight: "700",
+  fontSize: 16,
+},
 });
