@@ -12,16 +12,17 @@ import {
   TextInput,
   ScrollView,
   Image,
+  I18nManager,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-const deleteIcon = require('./delete.png');
-const editIcon = require('./edit.png');
 
+const deleteIcon = require("./delete.png");
+const editIcon = require("./edit.png");
 
-const COUNT_KEY = "@tasbeeh_count_v3";
-const DHIKR_KEY = "@saved_dhikrs_v3";
+const COUNT_KEY = "@tasbeeh_count_v4";
+const DHIKR_KEY = "@saved_dhikrs_v4";
 const VIBRATION_KEY = "@vibration_enabled";
-
+const LANGUAGE_KEY = "@app_language";
 
 export default function App() {
   const [count, setCount] = useState(0);
@@ -30,26 +31,83 @@ export default function App() {
   const [showList, setShowList] = useState(false);
   const [dhikrTitle, setDhikrTitle] = useState("");
   const [vibrationEnabled, setVibrationEnabled] = useState(true);
+  const [language, setLanguage] = useState("en");
+const [editingIndex, setEditingIndex] = useState(null);
 
-  
-  const vibrationIcon = vibrationEnabled 
-    ? require('./activate_vibration.png')
-    : require('./deactivate_vibration.png');
-  
-  const resetIcon = require('./refresh.png');
-  const saveIcon = require('./save.png');
-  const listIcon = require('./list.png');
+  const isArabic = language === "ar";
+
+  const vibrationIcon = vibrationEnabled
+    ? require("./activate_vibration.png")
+    : require("./deactivate_vibration.png");
+const toggleVibration = () => { setVibrationEnabled(!vibrationEnabled); };
+  const resetIcon = require("./refresh.png");
+  const saveIcon = require("./save.png");
+  const listIcon = require("./list.png");
+
+  const t = {
+    en: {
+      digitalTasbeeh: "DIGITAL TASBEEH",
+      count: "COUNT",
+      saveDhikr: "Save Dhikr",
+      savedDhikrs: "Saved Dhikrs",
+      resetTitle: "Reset Counter",
+      resetMsg: "Are you sure you want to reset?",
+      yes: "Yes",
+      no: "No",
+      deleteTitle: "Delete Dhikr",
+      deleteMsg: "Are you sure you want to delete this dhikr?",
+      cancel: "Cancel",
+      delete: "Delete",
+      missingTitle: "Missing Title",
+      missingMsg: "Please enter a name for your dhikr.",
+      saved: "Saved",
+      savedMsg: "Your dhikr has been saved successfully.",
+      enterTitle: "Enter dhikr title...",
+      close: "Close",
+      empty: "No saved dhikrs yet",
+    },
+    ar: {
+      digitalTasbeeh: "السبحة الرقمية",
+      count: "عدّ",
+      saveDhikr: "حفظ الذكر",
+      savedDhikrs: "الأذكار المحفوظة",
+      resetTitle: "إعادة العد",
+      resetMsg: "هل أنت متأكد من إعادة العد للصفر؟",
+      yes: "نعم",
+      no: "لا",
+      deleteTitle: "حذف الذكر",
+      deleteMsg: "هل تريد حذف هذا الذكر؟",
+      cancel: "إلغاء",
+      delete: "حذف",
+      missingTitle: "عنوان مفقود",
+      missingMsg: "يرجى إدخال اسم الذكر",
+      saved: "تم الحفظ",
+      savedMsg: "تم حفظ الذكر بنجاح",
+      enterTitle: "أدخل اسم الذكر...",
+      close: "إغلاق",
+      empty: "لا توجد أذكار محفوظة",
+    },
+  };
+
+  const text = t[language];
 
   useEffect(() => {
     (async () => {
       const v = await AsyncStorage.getItem(COUNT_KEY);
       const d = await AsyncStorage.getItem(DHIKR_KEY);
       const vib = await AsyncStorage.getItem(VIBRATION_KEY);
+      const lang = await AsyncStorage.getItem(LANGUAGE_KEY);
+
       if (v) setCount(parseInt(v, 10));
       if (d) setSavedDhikrs(JSON.parse(d));
       if (vib !== null) setVibrationEnabled(JSON.parse(vib));
+      if (lang) setLanguage(lang);
     })();
   }, []);
+
+  useEffect(() => {
+    AsyncStorage.setItem(LANGUAGE_KEY, language);
+  }, [language]);
 
   useEffect(() => {
     AsyncStorage.setItem(COUNT_KEY, String(count));
@@ -66,16 +124,18 @@ export default function App() {
     }
   };
 
+  const MAX_COUNT = 99999;
+
   const increment = () => {
-    setCount((c) => c + 1);
+    setCount((c) => (c < MAX_COUNT ? c + 1 : c));
     vibrate();
   };
 
   const confirmReset = () => {
-    Alert.alert("Reset Counter", "Are you sure you want to reset?", [
-      { text: "No", style: "cancel" },
+    Alert.alert(text.resetTitle, text.resetMsg, [
+      { text: text.no, style: "cancel" },
       {
-        text: "Yes",
+        text: text.yes,
         onPress: () => {
           setCount(0);
           vibrate();
@@ -83,220 +143,229 @@ export default function App() {
       },
     ]);
   };
-const handleDeleteDhikr = (index) => {
-  Alert.alert(
-    "Delete Dhikr",
-    "Are you sure you want to delete this dhikr?",
-    [
-      { text: "Cancel", style: "cancel" },
-      { 
-        text: "Delete", 
+
+  const handleDeleteDhikr = (index) => {
+    Alert.alert(text.deleteTitle, text.deleteMsg, [
+      { text: text.cancel, style: "cancel" },
+      {
+        text: text.delete,
         style: "destructive",
         onPress: async () => {
           const updatedList = savedDhikrs.filter((_, i) => i !== index);
           setSavedDhikrs(updatedList);
           await AsyncStorage.setItem(DHIKR_KEY, JSON.stringify(updatedList));
-        }
-      }
-    ]
-  );
-};
+        },
+      },
+    ]);
+  };
 
-
-const handleEditDhikr = (index) => {
-  const dhikrToEdit = savedDhikrs[index];
-  setDhikrTitle(dhikrToEdit.title);
-  setCount(dhikrToEdit.count);
+  const handleEditDhikr = (index) => {
+  const d = savedDhikrs[index];
+  setDhikrTitle(d.title);
+  setEditingIndex(index);
   setShowSaveModal(true);
-
-  const updatedList = savedDhikrs.filter((_, i) => i !== index);
-  setSavedDhikrs(updatedList);
 };
 
-  const handleSave = async () => {
-    if (!dhikrTitle.trim()) {
-      Alert.alert("Missing Title", "Please enter a name for your dhikr.");
-      return;
-    }
 
-    const now = new Date();
-    const dateStr = now.toLocaleDateString("en-GB", {
+const handleSave = async () => {
+  if (!dhikrTitle.trim()) {
+    Alert.alert(text.missingTitle, text.missingMsg);
+    return;
+  }
+
+  let updated;
+
+  if (editingIndex !== null) {
+  
+    updated = savedDhikrs.map((d, i) =>
+      i === editingIndex
+        ? { ...d, title: dhikrTitle }
+        : d
+    );
+  } else {
+ 
+    const dateStr = new Date().toLocaleString("en-GB", {
       day: "2-digit",
       month: "short",
       year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
 
-    const newDhikr = { title: dhikrTitle, count, date: dateStr };
-    const updatedList = [...savedDhikrs, newDhikr];
-    await AsyncStorage.setItem(DHIKR_KEY, JSON.stringify(updatedList));
-    setSavedDhikrs(updatedList);
-    setDhikrTitle("");
-    setShowSaveModal(false);
-    setCount(0);
-    Alert.alert("Saved", "Your dhikr has been saved successfully.");
-  };
+    updated = [
+      ...savedDhikrs,
+      { title: dhikrTitle, count, date: dateStr },
+    ];
+  }
 
-  const toggleVibration = () => {
-    setVibrationEnabled(!vibrationEnabled);
-  };
+  await AsyncStorage.setItem(DHIKR_KEY, JSON.stringify(updated));
+  setSavedDhikrs(updated);
+
+  setDhikrTitle("");
+  setEditingIndex(null);
+  setShowSaveModal(false);
+
+
+  if (editingIndex === null) {
+    setCount(0);
+  }
+
+  Alert.alert(text.saved, text.savedMsg);
+};
 
   return (
     <SafeAreaView style={styles.screen}>
-    
-      <View style={styles.deviceContainer}>
-
-        <View style={styles.deviceBody}>
-     
-          <View style={styles.bezel}>
-          
-            <View style={styles.lcdContainer}>
-              <View style={styles.lcdScreen}>
-                <Text style={styles.lcdText}>{String(count).padStart(3, '0')}</Text>
-                <View style={styles.lcdGrid} />
-              </View>
-              <View style={styles.lcdLabel}>
-                <Text style={styles.lcdLabelText}>DIGITAL TASBEEH</Text>
-              </View>
-            </View>
-
-            <View style={styles.controlsContainer}>
-              <TouchableOpacity
-                style={styles.resetBtn}
-                onPress={confirmReset}
-                activeOpacity={0.7}
-              >
-                <View style={styles.resetBtnInner}>
-                  <Image source={resetIcon} style={styles.iconImage} />
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.vibrationBtn}
-                onPress={toggleVibration}
-                activeOpacity={0.7}
-              >
-                <View style={styles.vibrationBtnInner}>
-                  <Image source={vibrationIcon} style={styles.iconImage} />
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.mainButton}
-                onPress={increment}
-                activeOpacity={0.8}
-              >
-                <View style={styles.mainButtonOuter}>
-                  <View style={styles.mainButtonInner}>
-                    <Text style={styles.mainButtonText}>COUNT</Text>
-                    <View style={styles.buttonIndicator} />
-                  </View>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
+      {/* Language Switch */}
+      <View style={styles.langSwitcher}>
+        <TouchableOpacity
+          style={[styles.langBtn, language === "en" && styles.langActive]}
+          onPress={() => setLanguage("en")}
+        >
+          <Text style={styles.langText}>EN</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.langBtn, language === "ar" && styles.langActive]}
+          onPress={() => setLanguage("ar")}
+        >
+          <Text style={styles.langText}>AR</Text>
+        </TouchableOpacity>
       </View>
+<View style={styles.deviceContainer}>
+   <View style={styles.deviceBody}> 
+    <View style={styles.bezel}>
+<View style={styles.lcdContainer}>
+  <View style={styles.lcdScreen}>
+    <Text
+      style={[
+        styles.lcdText,
+        {
+          fontSize:
+            count < 1000 ? 58 :
+            count < 10000 ? 48 :
+            40,
+        },
+      ]}
+    >
+      {String(count).padStart(5, "0")}
+    </Text>
 
-      {/* Action Buttons */}
+    <View style={styles.lcdGrid} />
+  </View>
+
+  <View style={styles.lcdLabel}>
+    <Text style={styles.lcdLabelText}>
+      {text.digitalTasbeeh}
+    </Text>
+  </View>
+</View>
+<View style={styles.controlsContainer}> 
+  <TouchableOpacity style={styles.resetBtn} onPress={confirmReset} activeOpacity={0.7} > 
+    <View style={styles.resetBtnInner}> 
+      <Image source={resetIcon} style={styles.iconImage} />
+       </View> 
+       </TouchableOpacity> 
+       <TouchableOpacity style={styles.vibrationBtn} onPress={toggleVibration} activeOpacity={0.7} > <View style={styles.vibrationBtnInner}> <Image source={vibrationIcon} style={styles.iconImage} /> 
+       </View>
+        </TouchableOpacity>
+         <TouchableOpacity style={styles.mainButton} onPress={increment} activeOpacity={0.8} > 
+          <View style={styles.mainButtonOuter}>
+             <View style={styles.mainButtonInner}>
+               <Text style={styles.mainButtonText}>{text.count}</Text> 
+               <View style={styles.buttonIndicator} /> 
+</View> 
+</View>
+ </TouchableOpacity>
+ </View> 
+ </View>
+  </View>
+   </View>
       <View style={styles.actionButtons}>
-        <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={() => setShowSaveModal(true)}
-        >
+        <TouchableOpacity style={styles.saveBtn} onPress={() => setShowSaveModal(true)}>
           <Image source={saveIcon} style={styles.smallIcon} />
-          <Text style={styles.saveBtnText}>Save Dhikr</Text>
+          <Text style={styles.saveBtnText}>{text.saveDhikr}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.listBtn}
-          onPress={() => setShowList(true)}
-        >
+        <TouchableOpacity style={styles.listBtn} onPress={() => setShowList(true)}>
           <Image source={listIcon} style={styles.smallIcon} />
-          <Text style={styles.saveBtnText}>Saved Dhikrs</Text>
+          <Text style={styles.saveBtnText}>{text.savedDhikrs}</Text>
         </TouchableOpacity>
       </View>
 
-
-      <View style={styles.versionContainer}>
-        <Text style={styles.versionText}>Tasbeeh Counter v3.0.0</Text>
-      </View>
-
-      <Modal visible={showSaveModal} animationType="slide" transparent>
+      {/* Save Modal */}
+      <Modal visible={showSaveModal} transparent animationType="slide">
         <View style={styles.modalWrap}>
           <View style={styles.modalBox}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Save Dhikr</Text>
-              <View style={styles.modalCountBadge}>
-                <Text style={styles.modalCountText}>{count}</Text>
-              </View>
+            <Text style={styles.modalTitle}>{text.saveDhikr}</Text>
+           {editingIndex === null && (
+  <View style={styles.modalCountBadge}>
+    <Text style={styles.modalCountText}>{count}</Text>
+  </View>
+)}
+
             </View>
+            
+
             <TextInput
-              style={styles.input}
-              placeholder="Enter dhikr title..."
+              style={[
+                styles.input,
+                isArabic && { textAlign: "right", writingDirection: "rtl" },
+              ]}
+              placeholder={text.enterTitle}
               placeholderTextColor="#999"
               value={dhikrTitle}
               onChangeText={setDhikrTitle}
             />
-            <View style={styles.modalBtns}>
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.saveModalBtn]}
-                onPress={handleSave}
-              >
-                <Image source={saveIcon} style={styles.modalIcon} />
-                <Text style={styles.modalBtnText}>Save</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalBtn, styles.cancelModalBtn]}
-                onPress={() => setShowSaveModal(false)}
-              >
-                <Text style={styles.modalBtnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
+           <View style={styles.modalBtns}> 
+            <TouchableOpacity style={[styles.modalBtn, styles.saveModalBtn]} onPress={handleSave} > 
+            <Image source={saveIcon} style={styles.modalIcon} />
+              <Text style={styles.modalBtnText}>{text.saveDhikr}</Text>
+            </TouchableOpacity>
+          <TouchableOpacity
+  style={[styles.modalBtn, styles.cancelModalBtn]}
+  onPress={() => {
+    setShowSaveModal(false);
+    setDhikrTitle("");
+    setEditingIndex(null);
+  }}
+>
+  <Text style={styles.modalBtnText}>{text.cancel}</Text>
+</TouchableOpacity>
+
+          </View>
           </View>
         </View>
       </Modal>
 
+      {/* List Modal */}
       <Modal visible={showList} animationType="slide">
         <SafeAreaView style={styles.listWrap}>
           <View style={styles.listHeader}>
-            <Text style={styles.listTitle}>Saved Dhikrs</Text>
-            <TouchableOpacity
-              style={styles.closeListBtn}
-              onPress={() => setShowList(false)}
-            >
-              <Text style={styles.closeListText}>Close</Text>
+            <Text style={styles.listTitle}>{text.savedDhikrs}</Text>
+            <TouchableOpacity style={styles.closeListBtn} onPress={() => setShowList(false)}>
+              <Text style={styles.closeListText}>{text.close}</Text>
             </TouchableOpacity>
           </View>
-          
-          <ScrollView
-            contentContainerStyle={styles.listContent}
-          >
+
+          <ScrollView contentContainerStyle={styles.listContent}>
             {savedDhikrs.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyStateText}>No saved dhikrs yet</Text>
-              </View>
+              <Text style={styles.emptyStateText}>{text.empty}</Text>
             ) : (
-          savedDhikrs.map((d, i) => (
-  <View key={i} style={styles.dhikrItem}>
-    <View style={styles.dhikrCircle}>
-      <Text style={styles.dhikrCount}>{d.count}</Text>
-    </View>
-    <View style={styles.dhikrInfo}>
-      <Text style={styles.dhikrTitle}>{d.title}</Text>
-      <Text style={styles.dhikrDate}>{d.date}</Text>
-    </View>
-    <View style={styles.dhikrActions}>
-  <TouchableOpacity onPress={() => handleEditDhikr(i)}>
-    <Image source={editIcon} style={styles.actionIcon} />
-  </TouchableOpacity>
-  <TouchableOpacity onPress={() => handleDeleteDhikr(i)}>
-    <Image source={deleteIcon} style={styles.actionIcon} />
-  </TouchableOpacity>
-</View>
-
-  </View>
-))
-
+             savedDhikrs.map((d, i) => ( 
+             <View key={i} style={styles.dhikrItem}> 
+             <View style={styles.dhikrCircle}>
+               <Text style={[ styles.dhikrCount, { fontSize: d.count > 9999 ? 16 : 20 } ]} > {d.count} </Text> 
+               </View> <View style={styles.dhikrInfo}> <Text style={styles.dhikrTitle}>{d.title}</Text> 
+               <Text style={styles.dhikrDate}>{d.date}</Text>
+                </View> 
+                <View style={styles.dhikrActions}> 
+                  <TouchableOpacity onPress={() => handleEditDhikr(i)}> <Image source={editIcon} style={styles.actionIcon} />
+                   </TouchableOpacity> 
+                   <TouchableOpacity onPress={() => handleDeleteDhikr(i)}> <Image source={deleteIcon} style={styles.actionIcon} /> 
+             </TouchableOpacity> 
+             </View>
+              </View>
+               ))
             )}
           </ScrollView>
         </SafeAreaView>
@@ -304,6 +373,9 @@ const handleEditDhikr = (index) => {
     </SafeAreaView>
   );
 }
+
+
+
 
 const DEVICE_WIDTH = 300;
 const DEVICE_HEIGHT = 450;
@@ -716,4 +788,27 @@ closeListText: {
   fontWeight: "700",
   fontSize: 16,
 },
+langSwitcher: {
+  flexDirection: "row",
+  position: "absolute",
+  top: 50,
+  right: 20,
+  backgroundColor: "#1f4068",
+  borderRadius: 20,
+  overflow: "hidden",
+  borderWidth: 2,
+  borderColor: "#1BE96A",
+},
+langBtn: {
+  paddingHorizontal: 14,
+  paddingVertical: 6,
+},
+langActive: {
+  backgroundColor: "#1BE96A",
+},
+langText: {
+  color: "#fff",
+  fontWeight: "700",
+},
+
 });
